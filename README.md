@@ -22,6 +22,23 @@ Validation against synced content:
 npm run validate:results:content
 ```
 
+## Links to Markdown headings
+
+Markdown headings receive linkable IDs. For example, link to the FAQ heading
+`## I have some photos to share` with:
+
+```markdown
+[Sharing photos](/info/FAQs#user-content-i-have-some-photos-to-share)
+```
+
+IDs start with `user-content-` for safety, followed by a GitHub-style slug of
+the heading: letters are lowercased, spaces become hyphens, and most punctuation
+is removed. Repeated headings get suffixes such as `-1` and `-2`. Use just the
+fragment (e.g. `#user-content-i-have-some-photos-to-share`) for links within the
+same page. Changing a heading can break existing links. Only headings receive
+IDs; blockquoted questions need to be made headings before they can be linked
+directly.
+
 ## Facebook feed
 
 The homepage loads the public feed from `${NEXT_PUBLIC_ADMIN_HOST}/api/facebook-feed`

@@ -1,6 +1,7 @@
 import type { Root } from 'mdast';
 import rehypeRaw from 'rehype-raw';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
+import rehypeSlug from 'rehype-slug';
 import type { PluggableList, Plugin } from 'unified';
 
 const allowedInlineHtmlTags = new Set([
@@ -62,5 +63,6 @@ export const remarkInlineHtmlOnly: Plugin<[], Root> = () => (tree) => {
 
 export const markdownRehypePlugins: PluggableList = [
   rehypeRaw,
+  rehypeSlug,
   [rehypeSanitize, markdownInlineHtmlSchema],
 ];
