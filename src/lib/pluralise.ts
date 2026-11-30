@@ -1,5 +1,5 @@
 function pluralize(count: number, singular: string, plural = `${singular}s`): string {
-  return count === 1 ? singular : plural;
+  return count === 1 ? `1 ${singular}` : `${count} ${plural}`;
 }
 
 export default pluralize;
