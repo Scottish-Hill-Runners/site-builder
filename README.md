@@ -133,7 +133,9 @@ race data are also printed in the PDFs.
 
 Race metadata can specify an absolute `raceDate`, such as `13th June 2027` or
 `Sunday 13th June 2027`. The weekday is optional and is ignored when calculating
-the date. The year is also optional for recurring dates.
+the date. The year is also optional for recurring dates. Month and weekday names
+can be abbreviated (e.g. `21 Feb 2027`, `2nd Sun in Jun`, `Last Sat in Sept`),
+and ordinal suffixes (`st`, `nd`, `rd`, `th`) are optional.
 
 Championship frontmatter can use a quoted consecutive-year season such as
 `'2026/27'` or `'2026/2027'` instead of a single year. For each race, the

@@ -882,17 +882,26 @@ function normalizeRule(input: string): string {
   return input.replace(/\s+/g, ' ').trim();
 }
 
+const WEEKDAY_PATTERN = '(?:Sun(?:day)?|Mon(?:day)?|Tue(?:s|sday)?|Wed(?:nesday)?|Thu(?:r|rs|rsday)?|Fri(?:day)?|Sat(?:urday)?)';
+const MONTH_PATTERN = '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)';
+
+function dateNameIndex(names: Record<string, number>, name: string): number | undefined {
+  const prefix = name.toLowerCase().slice(0, 3);
+  const fullName = Object.keys(names).find((key) => key.startsWith(prefix));
+  return fullName === undefined ? undefined : names[fullName];
+}
+
 function parseRaceDateRule(raw: string): ParsedRaceDateRule | null {
   const rule = normalizeRule(raw);
   if (!rule) return null;
 
-  const ordinalMatch = rule.match(
-    /^(\d+)(st|nd|rd|th)\s+(Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday)\s+in\s+(January|February|March|April|May|June|July|August|September|October|November|December)$/i
-  );
+  const ordinalMatch = rule.match(new RegExp(
+    `^(\\d+)(?:st|nd|rd|th)? (${WEEKDAY_PATTERN}) in (${MONTH_PATTERN})$`, 'i'
+  ));
   if (ordinalMatch) {
     const ordinal = Number.parseInt(ordinalMatch[1], 10);
-    const weekday = WEEKDAY_TO_INDEX[ordinalMatch[3].toLowerCase()];
-    const month = MONTH_TO_INDEX[ordinalMatch[4].toLowerCase()];
+    const weekday = dateNameIndex(WEEKDAY_TO_INDEX, ordinalMatch[2]);
+    const month = dateNameIndex(MONTH_TO_INDEX, ordinalMatch[3]);
     if (
       Number.isInteger(ordinal) &&
       ordinal >= 1 &&
@@ -905,12 +914,12 @@ function parseRaceDateRule(raw: string): ParsedRaceDateRule | null {
     return null;
   }
 
-  const lastMatch = rule.match(
-    /^Last (Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday) in (January|February|March|April|May|June|July|August|September|October|November|December)$/i
-  );
+  const lastMatch = rule.match(new RegExp(
+    `^Last (${WEEKDAY_PATTERN}) in (${MONTH_PATTERN})$`, 'i'
+  ));
   if (lastMatch) {
-    const weekday = WEEKDAY_TO_INDEX[lastMatch[1].toLowerCase()];
-    const month = MONTH_TO_INDEX[lastMatch[2].toLowerCase()];
+    const weekday = dateNameIndex(WEEKDAY_TO_INDEX, lastMatch[1]);
+    const month = dateNameIndex(MONTH_TO_INDEX, lastMatch[2]);
     if (weekday !== undefined && month !== undefined) {
       return { kind: 'last-weekday-in-month', weekday, month };
     }
@@ -922,11 +931,13 @@ function parseRaceDateRule(raw: string): ParsedRaceDateRule | null {
     return { kind: 'day-after', raceId: dayAfterMatch[1] };
   }
 
-  const absoluteMatch = rule.match(/^(?:(?:Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday) )?(\d+)(st|nd|rd|th) (January|February|March|April|May|June|July|August|September|October|November|December) ?(\d{4})?$/i);
+  const absoluteMatch = rule.match(new RegExp(
+    `^(?:${WEEKDAY_PATTERN} )?(\\d+)(?:st|nd|rd|th)? (${MONTH_PATTERN}) ?(\\d{4})?$`, 'i'
+  ));
   if (absoluteMatch) {
     const ordinal = Number.parseInt(absoluteMatch[1], 10);
-    const month = MONTH_TO_INDEX[absoluteMatch[3].toLowerCase()];
-    const year = absoluteMatch[4] ? Number.parseInt(absoluteMatch[4], 10) : undefined;
+    const month = dateNameIndex(MONTH_TO_INDEX, absoluteMatch[2]);
+    const year = absoluteMatch[3] ? Number.parseInt(absoluteMatch[3], 10) : undefined;
     if (Number.isInteger(ordinal) &&
       ordinal >= 1 &&
       ordinal <= 31 &&

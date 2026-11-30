@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { fetchGzipJson } from '@/lib/client-results-fetch';
+import pluralise from '@/lib/pluralise';
 
 interface ChampionshipData {
   slug: string;
@@ -118,7 +119,7 @@ export default function ChampionshipsPage() {
                   {championship.title}
                 </h2>
                 <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-                  {Object.keys(championship.years).length} years of championship
+                  {pluralise(Object.keys(championship.years).length, 'year')} of championship
                   data
                 </p>
                 <div className="mt-4 inline-block rounded-md bg-blue-100 px-3 py-1 text-sm font-medium text-blue-700 dark:bg-blue-900 dark:text-blue-200">
