@@ -25,14 +25,14 @@ export async function getRecentUpdates(): Promise<UpdateEntry[]> {
 
 // Content-repo paths (e.g. `races/Tinto/2025.csv`, `epics/foo.md`)
 // don't line up with site routes 1:1; map the common shapes we know about.
-// Returns undefined for paths with no obvious page (e.g. blob-upload feeds).
+// Returns undefined for paths with no obvious page (e.g. document uploads).
 export function updatePathToRoute(path: string): string | undefined {
   if (path === 'calendar.csv') return '/calendar';
 
   let match = path.match(/^races\/([-\w]+)\/(\d{4}).*/);
   if (match) return `/races/${match[1]}?year=${match[2]}`;
 
-  match = path.match(/^races\/([-\w]+)\/.*/);
+  match = path.match(/^races\/([-\w]+)(?:\/.*)?$/);
   if (match) return `/races/${match[1]}`;
 
   match = path.match(/^clubs\/([-\w]+)\..*/);
