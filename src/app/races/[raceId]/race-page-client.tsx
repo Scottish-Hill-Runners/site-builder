@@ -6,7 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import RaceDetailsTabs from '@/components/RaceDetailsTabs';
 import { fetchGzipJson, fetchJsonWithApiFallback } from '@/lib/client-results-fetch';
 import type { RaceData } from '@/types/datatable';
-import type { AssetEntry } from '@/lib/assetCollections';
+import { getRaceImages, type AssetEntry } from '@/lib/assetCollections';
 
 type CalendarEntry = {
   Date: string;
@@ -20,7 +20,12 @@ interface RacePageClientProps {
   hasReports: boolean;
 }
 
-export default function RacePageClient({ raceId, hero, gallery, hasReports }: RacePageClientProps) {
+export default function RacePageClient({
+  raceId,
+  hero: initialHero,
+  gallery: initialGallery,
+  hasReports,
+}: RacePageClientProps) {
   const searchParams = useSearchParams();
   const initialCategoryFilter = searchParams.get('category') ?? '';
   const initialYearFilter = searchParams.get('year') ?? '';
@@ -29,6 +34,7 @@ export default function RacePageClient({ raceId, hero, gallery, hasReports }: Ra
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isNotFound, setIsNotFound] = useState(false);
+  const [images, setImages] = useState({ hero: initialHero, gallery: initialGallery });
   const [calendarDates, setCalendarDates] = useState<{
     latestCurrentYear?: string;
     nextRaceDate?: string;
@@ -54,6 +60,29 @@ export default function RacePageClient({ raceId, hero, gallery, hasReports }: Ra
       isCancelled = true;
     };
   }, [raceId]);
+
+  // The static build bakes in the images that existed at build time; re-fetch
+  // so newly uploaded images appear without a redeploy.
+  useEffect(() => {
+    let isCancelled = false;
+
+    getRaceImages(raceId)
+      .then((result) => {
+        if (isCancelled || !result) return;
+        const all = [result.hero, ...result.gallery];
+        const hero =
+          all.find((asset) => asset.public_id === initialHero?.public_id) ?? result.hero;
+        setImages({
+          hero,
+          gallery: all.filter((asset) => asset.public_id !== hero.public_id),
+        });
+      })
+      .catch((error) => console.error('Failed to refresh race images:', error));
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [raceId, initialHero?.public_id]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -178,8 +207,8 @@ export default function RacePageClient({ raceId, hero, gallery, hasReports }: Ra
               elevationChartData={data.elevationChartData}
               results={data.results}
               resultsError={null}
-              heroImage={hero}
-              galleryImages={gallery}
+              heroImage={images.hero}
+              galleryImages={images.gallery}
               hasReports={hasReports}
               initialTab={initialTab}
               initialYearFilter={initialYearFilter}
