@@ -147,7 +147,7 @@ test('race results check uses the latest current-year date without hiding the ne
     await act(async () => {
       root.render(
         <SearchParamsContext.Provider value={new URLSearchParams()}>
-          <RacePageClient raceId="TestRace" gallery={[]} hasReports={false} />
+          <RacePageClient raceId="TestRace" hasReports={false} />
         </SearchParamsContext.Provider>
       );
     });

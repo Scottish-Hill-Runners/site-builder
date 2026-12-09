@@ -149,7 +149,7 @@ export default async function RacePage({
         {JSON.stringify(jsonLd)}
       </script>
       <Suspense fallback={null}>
-        <RacePageClient raceId={raceId} hero={raceImages?.hero} gallery={raceImages?.gallery ?? []} hasReports={reportsAvailable} />
+        <RacePageClient raceId={raceId} hero={raceImages?.hero} hasReports={reportsAvailable} />
       </Suspense>
     </>
   );

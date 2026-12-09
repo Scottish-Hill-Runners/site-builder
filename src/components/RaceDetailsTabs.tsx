@@ -59,6 +59,7 @@ interface RaceDetailsTabsProps {
   resultsError: string | null;
   heroImage?: AssetEntry;
   galleryImages: AssetEntry[];
+  galleryLoading?: boolean;
   hasReports: boolean;
   initialTab?: TabKey;
   initialYearFilter?: string;
@@ -91,6 +92,7 @@ export default function RaceDetailsTabs({
   resultsError,
   heroImage,
   galleryImages,
+  galleryLoading = false,
   hasReports,
   initialTab,
   initialYearFilter = '',
@@ -160,7 +162,6 @@ export default function RaceDetailsTabs({
   const [reportDialogOpen, setReportDialogOpen] = useState(false);
   const [activeTags, setActiveTags] = useState<Set<string>>(new Set());
   const hasRouteAssets = hasGpx || hasRaceMap;
-  const hasGallery = galleryImages.length > 0;
   const visibleTab = activeTab === 'reports' && !hasReports ? 'info' : activeTab;
   const allTags = [
     ...new Set(galleryImages.flatMap((img) => img.tags ?? [])),
@@ -235,9 +236,7 @@ export default function RaceDetailsTabs({
   const organiser = race.organiser ? Buffer.from(race.organiser, 'base64').toString('utf-8') : null;
   const emailName = organiser && organiser.match(/^([^<@]*)[@<]/)?.[1]?.trim();
 
-  if (hasGallery) {
-    tabs.push({ key: 'gallery', label: 'Gallery' });
-  }
+  tabs.push({ key: 'gallery', label: 'Gallery' });
 
   if (hasReports) {
     tabs.push({ key: 'reports', label: 'Reports' });
@@ -605,7 +604,7 @@ export default function RaceDetailsTabs({
           </div>
         )}
 
-        {visibleTab === 'gallery' && hasGallery && (
+        {visibleTab === 'gallery' && (
           <div
             role="tabpanel"
             id="race-tab-panel-gallery"
@@ -637,7 +636,9 @@ export default function RaceDetailsTabs({
             )}
             {galleryImages.length === 0 ? (
               <p className="text-sm text-gray-600 dark:text-slate-300">
-                No photos match the selected tags.
+                {galleryLoading
+                  ? 'Loading photos...'
+                  : 'There are no photos for this race yet.'}
               </p>
             ) : (
               <div className="space-y-6">
