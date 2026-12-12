@@ -273,7 +273,7 @@ The script runs automatically before each build:
 npm run build
 ```
 
-This executes the `prebuild` script which:
+`npm` automatically executes the `prebuild` script once before `build`. The `prebuild` script:
 
 1. Reads all race folders in `results/`
 2. For each race folder, processes all `.csv` files

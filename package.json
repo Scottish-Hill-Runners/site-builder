@@ -14,7 +14,7 @@
     "validate:results:content": "tsx scripts/validate-results.ts",
     "validate:results:strict": "tsx scripts/validate-results.ts --strict-filenames --warnings-as-errors",
     "dev": "next dev",
-    "build": "npm run prebuild && next build",
+    "build": "next build",
     "start": "next start",
     "lint": "eslint",
     "format": "prettier --write .",

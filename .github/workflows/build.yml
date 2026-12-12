@@ -31,8 +31,5 @@ jobs:
       - name: Sync external content
         run: npm run content:sync
 
-      - name: Build content artifacts
-        run: npm run content:build
-
       - name: Build app
         run: npm run build
