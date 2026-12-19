@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import '@/lib/maplibre-worker';
 import * as maplibregl from 'maplibre-gl';
 import type { GeoJSON } from 'geojson';
+import { getMapRasterSource, getMapTerrainSource } from '@/lib/map-raster-source';
 
 interface RouteMapProps {
   raceName: string;
@@ -106,9 +107,6 @@ export default function RouteMap({ raceName, geojson }: RouteMapProps) {
   );
   const [errorMsg, setErrorMsg] = useState<string>('');
 
-  const osKey = process.env.NEXT_PUBLIC_OS_MAPS_API_KEY ?? '';
-  const maptilerKey = process.env.NEXT_PUBLIC_MAPTILER_KEY ?? '';
-
   useEffect(() => {
     if (!containerRef.current) return;
 
@@ -133,33 +131,16 @@ export default function RouteMap({ raceName, geojson }: RouteMapProps) {
           (sw[1] + ne[1]) / 2,
         ];
 
-        const hasDem = maptilerKey.length > 0;
-        const hasOs = osKey.length > 0;
-
+        const demSource = getMapTerrainSource();
+        const hasDem = Boolean(demSource);
+        const rasterSource = getMapRasterSource();
+        const hasOs = rasterSource.minzoom === 7;
+        const tilePrefix = rasterSource.tiles[0].split('{z}')[0];
         const sources: maplibregl.StyleSpecification['sources'] = {
-          'os-raster': {
-            type: 'raster',
-            tiles: hasOs
-              ? [
-                  `https://api.os.uk/maps/raster/v1/zxy/Outdoor_3857/{z}/{x}/{y}.png?key=${osKey}`,
-                ]
-              : ['https://tile.opentopomap.org/{z}/{x}/{y}.png'],
-            tileSize: 256,
-            attribution: hasOs
-              ? '&copy; <a href="https://www.ordnancesurvey.co.uk">Ordnance Survey</a>'
-              : '&copy; <a href="https://opentopomap.org">OpenTopoMap</a>',
-            minzoom: hasOs ? 7 : 0,
-            maxzoom: hasOs ? 20 : 17,
-          },
+          'os-raster': rasterSource,
         };
 
-        if (hasDem) {
-          const demSource = {
-            type: 'raster-dem' as const,
-            url: `https://api.maptiler.com/tiles/terrain-rgb/tiles.json?key=${maptilerKey}`,
-            tileSize: 256,
-            encoding: 'mapbox' as const,
-          };
+        if (demSource) {
           // Use two separate sources: one for terrain extrusion, one for hillshade
           // (MapLibre recommends this to avoid rendering artefacts)
           sources['terrain-dem'] = demSource;
@@ -387,14 +368,10 @@ export default function RouteMap({ raceName, geojson }: RouteMapProps) {
               ? (e.error?.message ?? String(e))
               : String(e);
           console.warn('MapLibre error:', msg);
-          // If the OS Maps API rejects a tile (403 Premium required), swap the
-          // base map to OpenTopoMap so the map stays usable without a premium key.
-          if (hasOs && !osTilesFailed && msg.includes('os.uk')) {
+          // Keep the map usable if the OS tile service or proxy rejects a tile.
+          if (hasOs && !osTilesFailed && msg.includes(tilePrefix)) {
             osTilesFailed = true;
-            console.warn(
-              'OS Maps API access denied — falling back to OpenTopoMap. ' +
-              'Outdoor_3857 requires a premium OS Maps API plan.'
-            );
+            console.warn('OS map tiles unavailable — falling back to OpenTopoMap.');
             const src = map.getSource('os-raster') as maplibregl.RasterTileSource | undefined;
             src?.setTiles(['https://tile.opentopomap.org/{z}/{x}/{y}.png']);
           }
@@ -421,7 +398,6 @@ export default function RouteMap({ raceName, geojson }: RouteMapProps) {
       }
       mapRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [geojson, raceName]);
 
   return (

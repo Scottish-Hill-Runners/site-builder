@@ -22,6 +22,78 @@ Validation against synced content:
 npm run validate:results:content
 ```
 
+## Map tile proxy
+
+The map components can load OS raster tiles through the separate Cloudflare
+Worker in `workers/os-tiles/`. Route and GPX maps can also load MapTiler
+Terrain RGB tiles through it. This keeps both keys in Worker secrets rather
+than exposing them to browsers. The Worker accepts only `GET` requests for
+`Outdoor_3857` and Terrain RGB PNG tiles, validates coordinates, and applies a
+shared approximate limit of 600 requests per IP address per minute per
+Cloudflare location.
+This is not a strict global quota or protection against distributed abuse.
+Monitor Cloudflare, OS and MapTiler usage; the Workers Free request limit is
+shared across the account. The Worker preserves upstream caching headers and
+does not override them; check applicable licensing terms before changing caching.
+
+### Deploy and switch over
+
+1. Sign in to the correct Cloudflare account with Wrangler. From the project
+   root, deploy the Worker with Wrangler 4.36 or later:
+
+   ```sh
+   npx wrangler@4 deploy --config workers/os-tiles/wrangler.jsonc
+   ```
+
+   The configured name is `shr-os-tiles`: check it does not already identify
+   another Worker in the account before deploying. The rate-limit namespace
+   must also be unique within the account unless sharing counters is intended.
+   Each provider's endpoint returns 503 until its secret is set.
+2. Set the Worker runtime secrets using Wrangler's secure interactive prompts:
+
+   ```sh
+   npx wrangler@4 secret put OS_MAPS_API_KEY --config workers/os-tiles/wrangler.jsonc
+   npx wrangler@4 secret put MAPTILER_API_KEY --config workers/os-tiles/wrangler.jsonc
+   ```
+
+   Paste each key only into its prompt, never into a command, source file,
+   build variable, chat or log. Runtime secrets are separate from build
+   variables. Check provider-side key restrictions allow requests from the
+   Worker; browser-origin restrictions may not work for server-side requests.
+3. Visit the Worker's `workers.dev` URL followed by `/tiles/7/62/39.png` and
+   confirm an image loads. Also test `/terrain/7/62/39.png` for MapTiler.
+   Check Cloudflare logs and provider usage if either fails. Configure a custom
+   domain separately if desired.
+4. Set `NEXT_PUBLIC_OS_TILE_PROXY_URL` to the Worker's HTTPS origin, for
+   example `https://your-worker.example`, in the site-builder's build
+   environment. Set `NEXT_PUBLIC_MAPTILER_TILE_PROXY_URL` to the same origin
+   to enable proxied terrain. Use the appropriate production and preview
+   values, then rebuild and deploy the public site. HTTP is accepted only for
+   localhost development. Test calendar, race-route and GPX checkpoint maps.
+5. Remove `NEXT_PUBLIC_OS_MAPS_API_KEY` and `NEXT_PUBLIC_MAPTILER_KEY` from all
+   site-builder build environments and rebuild again. Until they are removed,
+   Next.js may still embed the old keys in the public build even if the proxy
+   is configured. Old deployments and browser caches can also contain them. Once the proxy
+   works, rotate the exposed keys, update the Worker runtime secrets, and
+   test the maps again. OS regeneration immediately invalidates the previous
+   key and also changes the project secret; coordinate all other consumers.
+
+For staged rollout, without `NEXT_PUBLIC_OS_TILE_PROXY_URL` the site retains
+its existing direct OS-key behavior, or OpenTopoMap if no OS key is present.
+Without `NEXT_PUBLIC_MAPTILER_TILE_PROXY_URL`, terrain similarly uses the
+existing direct MapTiler key, or is disabled if no key is present.
+The direct-key behavior continues to expose those keys and is only a temporary
+migration path. Do not remove the Worker until all deployed site versions
+that use it have been replaced. Cloudflare's local rate limiter is approximate
+and IP addresses can be shared by multiple users; review limits if normal map
+use is blocked. No custom persistent cache is configured.
+
+The focused checks are:
+
+```sh
+./node_modules/.bin/tsx --test tests/os-tiles-worker.test.mjs tests/map-raster-source.test.ts
+```
+
 ## Links to Markdown headings
 
 Markdown headings receive linkable IDs. For example, link to the FAQ heading

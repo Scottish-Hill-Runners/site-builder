@@ -6,6 +6,7 @@ import * as maplibregl from 'maplibre-gl';
 import { gpx } from '@tmcw/togeojson';
 import type { GeoJSON, LineString, MultiLineString } from 'geojson';
 import type { CheckpointInput } from '@/lib/gpx-route-processing';
+import { getMapRasterSource, getMapTerrainSource } from '@/lib/map-raster-source';
 
 type Checkpoint = CheckpointInput & {
   id: string;
@@ -164,33 +165,17 @@ export default function GpxCheckpointMap({ gpxText, onChange }: GpxCheckpointMap
     const [sw, ne] = bounds as [[number, number], [number, number]];
     const center: [number, number] = [(sw[0] + ne[0]) / 2, (sw[1] + ne[1]) / 2];
 
-    const osKey = process.env.NEXT_PUBLIC_OS_MAPS_API_KEY ?? '';
-    const maptilerKey = process.env.NEXT_PUBLIC_MAPTILER_KEY ?? '';
-    const hasOs = osKey.length > 0;
-    const hasDem = maptilerKey.length > 0;
+    const demSource = getMapTerrainSource();
+    const hasDem = Boolean(demSource);
+    const rasterSource = getMapRasterSource();
+    const hasOs = rasterSource.minzoom === 7;
+    const tilePrefix = rasterSource.tiles[0].split('{z}')[0];
 
     const sources: maplibregl.StyleSpecification['sources'] = {
-      'os-raster': {
-        type: 'raster',
-        tiles: hasOs
-          ? [`https://api.os.uk/maps/raster/v1/zxy/Outdoor_3857/{z}/{x}/{y}.png?key=${osKey}`]
-          : ['https://tile.opentopomap.org/{z}/{x}/{y}.png'],
-        tileSize: 256,
-        attribution: hasOs
-          ? '&copy; <a href="https://www.ordnancesurvey.co.uk">Ordnance Survey</a>'
-          : '&copy; <a href="https://opentopomap.org">OpenTopoMap</a>',
-        minzoom: hasOs ? 7 : 0,
-        maxzoom: hasOs ? 20 : 17,
-      },
+      'os-raster': rasterSource,
     };
 
-    if (hasDem) {
-      const demSource: maplibregl.RasterDEMSourceSpecification = {
-        type: 'raster-dem',
-        url: `https://api.maptiler.com/tiles/terrain-rgb/tiles.json?key=${maptilerKey}`,
-        tileSize: 256,
-        encoding: 'mapbox',
-      };
+    if (demSource) {
       sources['terrain-dem'] = demSource;
       sources['hillshade-dem'] = { ...demSource };
     }
@@ -229,7 +214,7 @@ export default function GpxCheckpointMap({ gpxText, onChange }: GpxCheckpointMap
     let osFailed = false;
     map.on('error', (e) => {
       const msg = e && typeof e === 'object' && 'error' in e ? ((e as unknown as { error: Error }).error?.message ?? String(e)) : String(e);
-      if (hasOs && !osFailed && msg.includes('os.uk')) {
+      if (hasOs && !osFailed && msg.includes(tilePrefix)) {
         osFailed = true;
         const src = map.getSource('os-raster') as maplibregl.RasterTileSource | undefined;
         src?.setTiles(['https://tile.opentopomap.org/{z}/{x}/{y}.png']);

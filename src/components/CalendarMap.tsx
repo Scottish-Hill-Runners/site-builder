@@ -5,6 +5,7 @@ import '@/lib/maplibre-worker';
 import { Map, StyleSpecification, NavigationControl, Popup, Marker } from 'maplibre-gl';
 import { useUnits } from '@/components/UnitsProvider';
 import { formatDistance, formatClimb } from '@/lib/units';
+import { getMapRasterSource } from '@/lib/map-raster-source';
 
 interface CalendarMapProps {
   entries: {
@@ -24,31 +25,14 @@ export default function CalendarMap({ entries }: CalendarMapProps) {
   const mapRef = useRef<Map | null>(null);
   const { imperial } = useUnits();
 
-  const osKey = process.env.NEXT_PUBLIC_OS_MAPS_API_KEY ?? '';
-
   useEffect(() => {
     if (!containerRef.current) return;
     if (mapRef.current) return;
 
-    const hasOs = osKey.length > 0;
-
     const style: StyleSpecification = {
       version: 8,
       sources: {
-        'os-raster': {
-          type: 'raster',
-          tiles: hasOs
-            ? [
-                `https://api.os.uk/maps/raster/v1/zxy/Outdoor_3857/{z}/{x}/{y}.png?key=${osKey}`,
-              ]
-            : ['https://tile.opentopomap.org/{z}/{x}/{y}.png'],
-          tileSize: 256,
-          attribution: hasOs
-            ? '&copy; <a href="https://www.ordnancesurvey.co.uk">Ordnance Survey</a>'
-            : '&copy; <a href="https://opentopomap.org">OpenTopoMap</a>',
-          minzoom: hasOs ? 7 : 0,
-          maxzoom: hasOs ? 20 : 17,
-        },
+        'os-raster': getMapRasterSource(),
       },
       layers: [
         {
@@ -240,7 +224,7 @@ export default function CalendarMap({ entries }: CalendarMapProps) {
       map.remove();
       mapRef.current = null;
     };
-  }, [entries, osKey, imperial]);
+  }, [entries, imperial]);
 
   return (
     <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-slate-800">
