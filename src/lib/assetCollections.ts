@@ -146,6 +146,6 @@ export function assetName(asset: AssetEntry): string {
 
 export function pickAllMatches(assets: AssetEntry[], tags: string[]): AssetEntry[] {
   return assets
-    .filter(asset => tagMatchCount(asset, tags) > 0)
+    .filter(asset => tagMatchCount(asset, tags) == tags.length)
     .sort((a, b) => assetName(a).localeCompare(assetName(b)));
 }
