@@ -68,6 +68,8 @@ interface RaceDetailsTabsProps {
   latestCalendarDate?: string;
   /** Earliest calendar occurrence on or after today, in ISO date format. */
   nextRaceDate?: string;
+  /** Calendar occurrences, upcoming first, for the race details editor. */
+  calendarDates?: string[];
 }
 
 type TabKey = 'results' | 'info' | 'gpx' | 'gallery' | 'reports';
@@ -99,6 +101,7 @@ export default function RaceDetailsTabs({
   initialCategoryFilter = '',
   latestCalendarDate,
   nextRaceDate,
+  calendarDates,
 }: RaceDetailsTabsProps) {
   const { imperial } = useUnits();
   const [activeTab, setActiveTab] = useState<TabKey>(() => {
@@ -770,6 +773,7 @@ export default function RaceDetailsTabs({
           race={race}
           organiser={organiser}
           contents={contents}
+          calendarDates={calendarDates}
         />
       )}
       {UPDATES_EMAIL && (

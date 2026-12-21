@@ -30,6 +30,8 @@ Object.defineProperties(globalThis, {
   IS_REACT_ACT_ENVIRONMENT: { value: true, configurable: true },
 });
 dom.window.HTMLElement.prototype.scrollTo = () => {};
+dom.window.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
+dom.window.HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
 after(() => dom.window.close());
 
 test('calendar PDF selection applies year, remaining dates, and race filters', async (t) => {
@@ -181,6 +183,9 @@ test('race results check uses the latest current-year date without hiding the ne
     ];
     await renderPage();
     assert.match(container.textContent ?? '', /Next race date:\s*15 October 2026/);
+    clickTab('Update race info');
+    assert.equal(container.querySelector<HTMLInputElement>('#ri-race-date-0')?.value, '2026-10-15');
+    assert.equal(container.querySelector<HTMLButtonElement>('dialog button[type="submit"]')?.disabled, true);
 
     await resetPage();
     calendar = [

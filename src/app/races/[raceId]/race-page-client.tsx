@@ -33,6 +33,7 @@ export default function RacePageClient({ raceId, hero, hasReports }: RacePageCli
   const [calendarDates, setCalendarDates] = useState<{
     latestCurrentYear?: string;
     nextRaceDate?: string;
+    forEditor?: string[];
   }>({});
 
   useEffect(() => {
@@ -48,6 +49,10 @@ export default function RacePageClient({ raceId, hero, hasReports }: RacePageCli
       setCalendarDates({
         latestCurrentYear: entries.find((entry) => entry.Date.slice(0, 4) === currentYear)?.Date,
         nextRaceDate: entries.filter((entry) => entry.Date >= today).pop()?.Date,
+        forEditor: [
+          ...entries.filter((entry) => entry.Date >= today).reverse(),
+          ...entries.filter((entry) => entry.Date < today),
+        ].map((entry) => entry.Date),
       });
     });
 
@@ -208,6 +213,7 @@ export default function RacePageClient({ raceId, hero, hasReports }: RacePageCli
               initialCategoryFilter={initialCategoryFilter}
               latestCalendarDate={calendarDates.latestCurrentYear}
               nextRaceDate={calendarDates.nextRaceDate}
+              calendarDates={calendarDates.forEditor}
             />
           </>
         ) : (

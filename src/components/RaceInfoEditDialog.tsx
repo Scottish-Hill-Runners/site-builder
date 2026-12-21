@@ -30,6 +30,8 @@ export interface RaceInfoEditDialogProps {
   /** Plain-text organiser (already base64-decoded by the caller). */
   organiser: string | null;
   contents: string;
+  /** Calendar occurrences ordered with upcoming dates first. */
+  calendarDates?: string[];
 }
 
 interface FrontmatterFields {
@@ -39,9 +41,79 @@ interface FrontmatterFields {
   climb: string;
   maleRecord: string;
   femaleRecord: string;
-  raceDate: string;
   web: string;
   organiser: string;
+}
+
+interface DateRuleField {
+  original: string;
+  value: string;
+  pickedDate: string | null;
+}
+
+function dateRules(race: RaceInfo | null): DateRuleField[] {
+  const rules = race?.raceDates?.length ? race.raceDates : race?.raceDate ? [race.raceDate] : [];
+  return (rules.length ? rules : ['']).map((rule) => ({
+    original: rule,
+    value: rule,
+    pickedDate: null,
+  }));
+}
+
+function dateRuleOptions(isoDate: string): string[] {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return [];
+  const date = new Date(`${isoDate}T00:00:00Z`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== isoDate) return [];
+  const day = date.getUTCDate();
+  const month = new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC' }).format(date);
+  const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' }).format(date);
+  const ordinal = Math.ceil(day / 7);
+  const suffix = ['th', 'st', 'nd', 'rd', 'th'][ordinal];
+  const options = [`${day} ${month} ${date.getUTCFullYear()}`];
+  if (ordinal <= 4) options.push(`${ordinal}${suffix} ${weekday} in ${month}`);
+  const nextWeek = new Date(date);
+  nextWeek.setUTCDate(day + 7);
+  if (nextWeek.getUTCMonth() !== date.getUTCMonth()) options.push(`Last ${weekday} in ${month}`);
+  return options;
+}
+
+function normalizeDateRule(rule: string): string {
+  const names = [
+    'sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday',
+    'january', 'february', 'march', 'april', 'may', 'june',
+    'july', 'august', 'september', 'october', 'november', 'december',
+  ];
+  return rule.toLowerCase().replace(/,/g, '')
+    .replace(/\b(\d+)(?:st|nd|rd|th)\b/g, '$1')
+    .replace(/\b[a-z]+\b/g, (word) => {
+      const name = names.find((candidate) => word.length >= 3 && candidate.startsWith(word));
+      return name ? name.slice(0, 3) : word;
+    })
+    .replace(/^(?:sun|mon|tue|wed|thu|fri|sat)\s+(?=\d)/, '')
+    .replace(/\s+/g, ' ').trim();
+}
+
+function explicitRuleDate(rule: string): string {
+  const match = normalizeDateRule(rule).match(/^(\d{1,2}) (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec) (\d{4})$/);
+  if (!match) return '';
+  const month = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(match[2]) + 1;
+  const isoDate = `${match[3]}-${String(month).padStart(2, '0')}-${match[1].padStart(2, '0')}`;
+  return dateRuleOptions(isoDate).length ? isoDate : '';
+}
+
+function defaultDate(rule: string, calendarDates: string[], multiple: boolean): string {
+  const validDates = calendarDates.filter((date) => dateRuleOptions(date).length > 0);
+  if (!multiple && validDates.length) return validDates[0];
+  const normalized = normalizeDateRule(rule);
+  const matchingDate = validDates.find((date) => {
+    const options = dateRuleOptions(date).map(normalizeDateRule);
+    const fifthRule = Number(date.slice(8, 10)) >= 29
+      ? options.find((option) => option.startsWith('last '))?.replace(/^last /, '5 ')
+      : undefined;
+    return options.includes(normalized) || options[0].replace(/ \d{4}$/, '') === normalized ||
+      fifthRule === normalized;
+  });
+  return matchingDate ?? explicitRuleDate(rule);
 }
 
 const inputClass =
@@ -56,7 +128,6 @@ function toFields(race: RaceInfo, organiser: string | null): FrontmatterFields {
     climb: race.climb !== undefined && race.climb !== null ? String(race.climb) : '',
     maleRecord: race.maleRecord ?? '',
     femaleRecord: race.femaleRecord ?? '',
-    raceDate: race.raceDate ?? (race.raceDates ? race.raceDates.join(', ') : ''),
     web: race.web ?? '',
     organiser: organiser ?? '',
   };
@@ -72,7 +143,7 @@ type RaceInfoDialogProps = RaceInfoEditDialogProps | {
 
 const emptyFields: FrontmatterFields = {
   title: '', venue: '', distance: '', climb: '', maleRecord: '', femaleRecord: '',
-  raceDate: '', web: '', organiser: '',
+  web: '', organiser: '',
 };
 
 export default function RaceInfoEditDialog(props: RaceInfoEditDialogProps) {
@@ -83,11 +154,13 @@ export function RaceInfoDialog(props: RaceInfoDialogProps) {
   const creating = 'mode' in props;
   const { open, onClose } = props;
   const contents = creating ? '' : props.contents;
+  const calendarDates = creating ? [] : props.calendarDates ?? [];
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [original, setOriginal] = useState<FrontmatterFields>(() =>
     creating ? emptyFields : toFields(props.race, props.organiser)
   );
   const [fields, setFields] = useState<FrontmatterFields>(original);
+  const [dates, setDates] = useState<DateRuleField[]>(() => dateRules(creating ? null : props.race));
   const [body, setBody] = useState(contents);
   const [newRaceId, setNewRaceId] = useState('');
   const [idEdited, setIdEdited] = useState(false);
@@ -114,6 +187,7 @@ export function RaceInfoDialog(props: RaceInfoDialogProps) {
       const freshFields = creating ? emptyFields : toFields(props.race, props.organiser);
       setOriginal(freshFields);
       setFields(freshFields);
+      setDates(dateRules(creating ? null : props.race));
       setBody(contents);
       setNewRaceId('');
       setIdEdited(false);
@@ -148,15 +222,18 @@ export function RaceInfoDialog(props: RaceInfoDialogProps) {
     if (key === 'distance' || key === 'climb') {
       const numeric = Number(value);
       if (!Number.isNaN(numeric)) changedFrontmatter[key] = numeric;
-    } else if (key === 'raceDate' && value.includes(',')) {
-      changedFrontmatter.raceDates = value
-        .split(',')
-        .map((date) => date.trim())
-        .filter(Boolean);
     } else {
       changedFrontmatter[key] = value;
     }
   });
+  if (dates.some((date) => date.value !== date.original)) {
+    const rules = dates.map((date) => date.value).filter(Boolean);
+    if (rules.length > 1 || (!creating && props.race.raceDates?.length)) {
+      changedFrontmatter.raceDates = rules;
+    } else if (rules.length === 1) {
+      changedFrontmatter.raceDate = rules[0];
+    }
+  }
   const bodyChanged = body.trim() !== contents.trim();
   const hasChanges = Object.keys(changedFrontmatter).length > 0 || bodyChanged;
   const idError = creating && !props.idsLoading && (effectiveRaceId || !props.existingIds)
@@ -309,28 +386,77 @@ export function RaceInfoDialog(props: RaceInfoDialogProps) {
             />
           </div>}
 
-          <div className="col-span-2">
-            <label className={labelClass} htmlFor={`${formId}-race-date`}>
-              Race date rule
-            </label>
-            <input
-              id={`${formId}-race-date`}
-              type="text"
-              value={fields.raceDate}
-              onChange={(e) => updateField('raceDate', e.target.value)}
-              className={inputClass}
-              placeholder="e.g. 5th June 2027"
-            />
-            <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">
-              Omit the year to get a perpetual date.
-              Perpetual dates can be used to work out future dates automatically.
-              Supported formats:
-                &quot;2nd Sunday in May&quot;,
-                &quot;Last Saturday in June&quot;,
-                &quot;25th December&quot;, or
-                &quot;Day after some-other-race-id&quot;.
+          <fieldset className="col-span-2 space-y-3">
+            <legend className={labelClass}>Race dates</legend>
+            <p className="text-xs text-gray-500 dark:text-slate-400">
+              Pick a date, then choose that date only or a rule for future years.
             </p>
-          </div>
+            {dates.map((date, index) => {
+              const multipleRules = dates.filter((item) => item.original).length > 1;
+              const pickedDate = date.pickedDate ?? defaultDate(date.original, calendarDates, multipleRules);
+              const options = dateRuleOptions(pickedDate);
+              const dateId = `${formId}-race-date-${index}`;
+              return (
+                <div key={index} className="space-y-2 rounded-md border border-gray-200 p-3 dark:border-slate-700">
+                  {date.original && (
+                    <p className="text-sm text-gray-600 dark:text-slate-300">
+                      Current rule: {date.original}
+                    </p>
+                  )}
+                  <label className={labelClass} htmlFor={dateId}>
+                    {date.original ? 'Pick a replacement date' : 'Pick a race date'}
+                  </label>
+                  <input
+                    id={dateId}
+                    type="date"
+                    value={pickedDate}
+                    onChange={(e) => {
+                      const pickedDate = e.target.value;
+                      const value = dateRuleOptions(pickedDate)[0] ?? date.original;
+                      setDates((previous) => previous.map((item, i) =>
+                        i === index ? { ...item, pickedDate, value } : item
+                      ));
+                    }}
+                    className={inputClass}
+                  />
+                  {options.length > 0 && (
+                    <div>
+                      <label className={labelClass} htmlFor={`${dateId}-rule`}>Use date as</label>
+                      <select
+                        id={`${dateId}-rule`}
+                        value={date.value}
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          setDates((previous) => previous.map((item, i) =>
+                            i === index ? { ...item, value } : item
+                          ));
+                        }}
+                        className={inputClass}
+                      >
+                        {!options.includes(date.original) && (date.original || date.value === date.original) && (
+                          <option value={date.original}>
+                            {date.original ? `Keep current: ${date.original}` : 'Keep current date without a rule'}
+                          </option>
+                        )}
+                        {options.map((option, optionIndex) => (
+                          <option key={option} value={option}>
+                            {option}{optionIndex === 0 ? ' (this date only)' : ' (every year)'}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setDates((previous) => [...previous, { original: '', value: '', pickedDate: '' }])}
+              className="text-sm font-medium text-blue-700 hover:underline dark:text-blue-400"
+            >
+              Add another date (if the race occurs multiple times a year)
+            </button>
+          </fieldset>
 
           <div>
             <label className={labelClass} htmlFor={`${formId}-web`}>

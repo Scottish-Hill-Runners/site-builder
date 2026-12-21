@@ -208,6 +208,11 @@ Race metadata can specify an absolute `raceDate`, such as `13th June 2027` or
 the date. The year is also optional for recurring dates. Month and weekday names
 can be abbreviated (e.g. `21 Feb 2027`, `2nd Sun in Jun`, `Last Sat in Sept`),
 and ordinal suffixes (`st`, `nd`, `rd`, `th`) are optional.
+In the race details form, the picker defaults to the current calendar date when
+available. Choose either that date alone or a matching recurring weekday rule.
+Existing rules remain unchanged unless replaced, and additional dates can be
+added. Fifth-weekday rules cannot be selected because they do not occur every
+year.
 
 Championship frontmatter can use a quoted consecutive-year season such as
 `'2026/27'` or `'2026/2027'` instead of a single year. For each race, the
