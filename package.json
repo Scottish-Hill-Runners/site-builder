@@ -33,7 +33,7 @@
     "maplibre-gl": "^6.10.0",
     "markdown-it": "^14.3.3",
     "next": "^16.4.6",
-    "papaparse": "^5.7.0",
+    "papaparse": "^5.7.1",
     "pdfkit": "^0.17.2",
     "react": "19.2.3",
     "react-dom": "19.2.3",
