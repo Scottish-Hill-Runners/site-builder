@@ -333,6 +333,9 @@ RunnerPosition,Surname,Firstname,Club,RunnerCategory,FinishTime
 - `Leg` — leg number or label (e.g., `1`, `2`, `prologue`)
 
 If either `Team` or `Leg` is present, both should ideally be populated for consistency.
+The results submission form preserves these optional columns and removes a
+shared prefix such as `Leg-` from numeric leg values. It warns about unusual
+leg values or team sizes, but warnings do not prevent submission.
 
 **Important:**
 

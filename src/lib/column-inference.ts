@@ -3,7 +3,8 @@ export type ParsedResultsData = {
   rows: string[][];
 };
 
-export type ColumnRole = 'Position' | 'Name' | 'Club' | 'Category' | 'Time';
+type RequiredColumnRole = 'Position' | 'Name' | 'Club' | 'Category' | 'Time';
+export type ColumnRole = RequiredColumnRole | 'Team' | 'Leg';
 
 export const CATEGORY_PATTERN = /^(M|F|NB|A)(\d{2})?$/i;
 export const TIME_PATTERN = /^\d{1,2}[:.h]\d{2}(?:[:.m]\d{2})?$/i;
@@ -15,13 +16,15 @@ export function normalizeTime(raw: string): string {
   return time;
 }
 
-/** Header-name synonyms (normalized: lowercase, letters/digits only) for each required role. */
+/** Header-name synonyms (normalized: lowercase, letters/digits only). */
 const HEADER_ALIASES: Record<ColumnRole, string[]> = {
   Position: ['position', 'pos', 'place', 'rank', 'runnerposition', 'finishposition', 'finishingposition'],
   Name: ['name', 'runner', 'runnername', 'athlete', 'fullname', 'competitor', 'competitorname'],
-  Club: ['club', 'team', 'affiliation', 'runningclub', 'clubname'],
+  Club: ['club', 'affiliation', 'runningclub', 'clubname'],
   Category: ['category', 'cat', 'agegroup', 'agecat', 'agecategory', 'class', 'division'],
   Time: ['time', 'finishtime', 'result', 'chiptime', 'guntime', 'racetime', 'finishing'],
+  Team: ['team', 'teamname', 'group', 'squad'],
+  Leg: ['leg', 'stage', 'legnum', 'legnumber', 'section'],
 };
 
 const FIRST_NAME_ALIASES = ['firstname', 'first', 'forename', 'givenname'];
@@ -43,7 +46,8 @@ export function mergeSplitNameColumns(data: ParsedResultsData): ParsedResultsDat
   const rows = data.rows.map((row) => {
     const first = (row[firstIdx] ?? '').trim();
     const last = (row[lastIdx] ?? '').trim();
-    return [...keep(row), `${first} ${last}`.trim()];
+    const cells = Array.from({ length: data.headers.length }, (_, i) => row[i] ?? '');
+    return [...keep(cells), `${first} ${last}`.trim(), ...row.slice(data.headers.length)];
   });
 
   return { headers, rows };
@@ -56,9 +60,11 @@ export type ColumnRoleResult = {
 
 export type ColumnRoleMap = Record<ColumnRole, ColumnRoleResult>;
 
-const ALL_ROLES: ColumnRole[] = ['Position', 'Name', 'Club', 'Category', 'Time'];
+const REQUIRED_ROLES: RequiredColumnRole[] = ['Position', 'Name', 'Club', 'Category', 'Time'];
+const OPTIONAL_ROLES: ColumnRole[] = ['Team', 'Leg'];
+const ALL_ROLES: ColumnRole[] = [...REQUIRED_ROLES, ...OPTIONAL_ROLES];
 const SAMPLE_SIZE = 20;
-const CONTENT_THRESHOLD: Record<ColumnRole, number> = {
+const CONTENT_THRESHOLD: Record<RequiredColumnRole, number> = {
   Position: 0.8,
   Name: 0.6,
   Club: 0.5,
@@ -109,7 +115,7 @@ function scoreNameColumn(values: string[]): number {
   return distinctness * 0.6 + noDigits * 0.4;
 }
 
-function scoreColumn(role: ColumnRole, values: string[], clubNames: Set<string>): number {
+function scoreColumn(role: RequiredColumnRole, values: string[], clubNames: Set<string>): number {
   switch (role) {
     case 'Time':
       return scoreTimeColumn(values);
@@ -134,7 +140,7 @@ export function inferColumnRoles(data: ParsedResultsData, clubNames: string[] = 
   const result = {} as ColumnRoleMap;
   const claimed = new Set<number>();
 
-  for (const role of ALL_ROLES) {
+  for (const role of [...OPTIONAL_ROLES, ...REQUIRED_ROLES]) {
     const idx = normalizedHeaders.findIndex((h, i) => !claimed.has(i) && HEADER_ALIASES[role].includes(h));
     if (idx !== -1) {
       result[role] = { index: idx, source: 'header' };
@@ -142,7 +148,7 @@ export function inferColumnRoles(data: ParsedResultsData, clubNames: string[] = 
     }
   }
 
-  for (const role of ALL_ROLES) {
+  for (const role of REQUIRED_ROLES) {
     if (result[role]) continue;
 
     let bestIdx = -1;
@@ -159,9 +165,16 @@ export function inferColumnRoles(data: ParsedResultsData, clubNames: string[] = 
     if (bestIdx !== -1 && bestScore >= CONTENT_THRESHOLD[role]) {
       result[role] = { index: bestIdx, source: 'content' };
       claimed.add(bestIdx);
+    } else if (role === 'Club' && result.Team) {
+      // Historically a Team header was also accepted as the club column.
+      result.Club = result.Team;
     } else {
       result[role] = { index: -1, source: 'none' };
     }
+  }
+
+  for (const role of OPTIONAL_ROLES) {
+    if (!result[role]) result[role] = { index: -1, source: 'none' };
   }
 
   return result;
@@ -170,14 +183,31 @@ export function inferColumnRoles(data: ParsedResultsData, clubNames: string[] = 
 /** Renames confidently-inferred columns to their canonical role name so downstream lookups by name just work. */
 export function applyInferredHeaders(data: ParsedResultsData, roleMap: ColumnRoleMap): ParsedResultsData {
   const headers = [...data.headers];
+  const claimed = new Set<number>();
+  const copies: number[] = [];
   for (const role of ALL_ROLES) {
     const { index } = roleMap[role];
-    if (index !== -1) headers[index] = role;
+    if (index === -1) continue;
+    if (claimed.has(index)) {
+      headers.push(role);
+      copies.push(index);
+    } else {
+      headers[index] = role;
+      claimed.add(index);
+    }
   }
-  return { headers, rows: data.rows };
+  return {
+    headers,
+    rows: copies.length ? data.rows.map((row) => {
+      const cells = [...row];
+      while (cells.length < data.headers.length) cells.push('');
+      cells.splice(data.headers.length, 0, ...copies.map((index) => row[index] ?? ''));
+      return cells;
+    }) : data.rows,
+  };
 }
 
 /** Roles that couldn't be confidently resolved and may need a manual column choice (Position excluded: it's auto-filled). */
 export function unresolvedRoles(roleMap: ColumnRoleMap): ColumnRole[] {
-  return ALL_ROLES.filter((role) => role !== 'Position' && roleMap[role].index === -1);
+  return REQUIRED_ROLES.filter((role) => role !== 'Position' && roleMap[role].index === -1);
 }

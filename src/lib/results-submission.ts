@@ -75,6 +75,14 @@ function resolvePosition(row: string[], positionIdx: number, rowIndex: number): 
   return (row[positionIdx] ?? '').trim();
 }
 
+function legValues(data: ParsedResultsData, legIdx: number): string[] {
+  const values = data.rows.map((row) => legIdx === -1 ? '' : (row[legIdx] ?? '').trim());
+  const matches = values.map((value) => value.match(/^([^0-9]*\p{L}[^0-9]*?)(\d+)$/u));
+  const prefixes = new Set(matches.flatMap((match) => match ? [match[1].toLowerCase()] : []));
+  if (prefixes.size !== 1) return values;
+  return values.map((value, index) => matches[index]?.[2] ?? value);
+}
+
 /** Validates parsed rows against the required results format and returns any issues. */
 export function validateResultsData(data: ParsedResultsData): ResultsIssue[] {
   const issues: ResultsIssue[] = [];
@@ -97,6 +105,10 @@ export function validateResultsData(data: ParsedResultsData): ResultsIssue[] {
   }
 
   const [positionIdx, nameIdx, , categoryIdx, timeIdx] = columnIndexes;
+  const teamIdx = findColumn(data.headers, 'Team');
+  const legIdx = findColumn(data.headers, 'Leg');
+  const legs = legValues(data, legIdx);
+  const teams = new Map<string, number>();
   let previousSeconds = -Infinity;
   let unsortedWarningAdded = false;
 
@@ -143,16 +155,54 @@ export function validateResultsData(data: ParsedResultsData): ResultsIssue[] {
     } else if (!CATEGORY_PATTERN.test(category)) {
       issues.push({ row: rowNumber, level: 'warning', message: `Unrecognized category '${category}'` });
     }
+
+    if (teamIdx !== -1) {
+      const team = cell(teamIdx);
+      if (!team) {
+        issues.push({ row: rowNumber, level: 'warning', message: 'Missing team name' });
+      } else {
+        teams.set(team, (teams.get(team) ?? 0) + 1);
+      }
+    }
+
+    if (legIdx !== -1) {
+      const leg = legs[index];
+      if (!leg) {
+        issues.push({ row: rowNumber, level: 'warning', message: 'Missing leg value' });
+      } else if (!/^\d+$/.test(leg) || Number(leg) < 1 || Number(leg) > 99) {
+        issues.push({
+          row: rowNumber,
+          level: 'warning',
+          message: `Unusual leg value '${cell(legIdx)}' (expected an integer from 1 to 99)`,
+        });
+      }
+    }
   });
+
+  if (teams.size > 1) {
+    const sizes = new Map<number, number>();
+    for (const size of teams.values()) sizes.set(size, (sizes.get(size) ?? 0) + 1);
+    const majority = [...sizes].find(([, count]) => count > teams.size / 2);
+    if (!majority) {
+      issues.push({ row: null, level: 'warning', message: 'Team sizes vary; no single size is shared by a majority of teams' });
+    } else if (majority[0] === 1) {
+      issues.push({ row: null, level: 'warning', message: 'Most teams have only one runner; check the Team column' });
+    } else if ([...teams.values()].some((size) => size > majority[0])) {
+      issues.push({ row: null, level: 'warning', message: `Some teams have more than the usual ${majority[0]} runners` });
+    }
+  }
 
   return issues;
 }
 
-/** Builds a canonical CSV (Position,Name,Club,Category,Time) from parsed data, ready to embed in an email. */
+/** Builds a canonical CSV with optional Team and Leg columns, ready to embed in an email. */
 export function buildCanonicalCsv(data: ParsedResultsData): string {
   const [positionIdx, nameIdx, clubIdx, categoryIdx, timeIdx] = REQUIRED_COLUMNS.map((name) =>
     findColumn(data.headers, name)
   );
+  const teamIdx = findColumn(data.headers, 'Team');
+  const legIdx = findColumn(data.headers, 'Leg');
+  const legs = legValues(data, legIdx);
   const cell = (row: string[], idx: number) => (idx === -1 ? '' : (row[idx] ?? '').trim());
   const dataRows = data.rows.map((row, index) => [
     resolvePosition(row, positionIdx, index),
@@ -160,8 +210,13 @@ export function buildCanonicalCsv(data: ParsedResultsData): string {
     cell(row, clubIdx),
     cell(row, categoryIdx),
     timeIdx === -1 ? '' : normalizeTime(cell(row, timeIdx)),
+    ...(teamIdx === -1 ? [] : [cell(row, teamIdx)]),
+    ...(legIdx === -1 ? [] : [legs[index]]),
   ]);
-  return Papa.unparse([Array.from(REQUIRED_COLUMNS), ...dataRows]);
+  return Papa.unparse([
+    [...REQUIRED_COLUMNS, ...(teamIdx === -1 ? [] : ['Team']), ...(legIdx === -1 ? [] : ['Leg'])],
+    ...dataRows,
+  ]);
 }
 
 export type TrailingRowsSuggestion = {
